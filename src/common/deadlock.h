@@ -27,7 +27,9 @@ typedef struct {
     int thread_sayisi;                       /* Toplam iş parçacığı sayısı */
     KaynakDurum kaynaklar[MAX_TAMPON];       /* Kaynak durumları */
     ThreadIzleme threadler[MAX_THREAD];      /* Thread durumları */
-    int tespit_edilen_deadlock;              /* Toplam yakalanan deadlock sayısı */
+    int tespit_edilen_deadlock;              /* Toplam deadlock kontrol tespit sayısı */
+    int benzersiz_deadlock_sayisi;           /* Tekil (benzersiz) deadlock olay sayısı */
+    int deadlock_aktif_mi;                   /* 1: aynı deadlock sürüyor, 0: aktif deadlock yok */
 } DeadlockIzleyici;
 
 /* İzleyiciyi başlangıç durumuna getirir. */
@@ -47,6 +49,9 @@ void deadlock_kilit_birakildi(DeadlockIzleyici *izleyici, int thread_idx, int ka
  * Deadlock varsa 1 döndürür ve döngüyü ekrana yazdırır; yoksa 0 döndürür.
  */
 int deadlock_kontrol_et(DeadlockIzleyici *izleyici, int esik_ms);
+
+/* Performans ölçümü için benzersiz (unique) deadlock sayısını döndürür. */
+int deadlock_benzersiz_sayisi_getir(DeadlockIzleyici *izleyici);
 
 /* Tüm bloke sürelerini, kaynak çekişmelerini ve deadlock sayısını özetler. */
 void deadlock_rapor_yazdir(DeadlockIzleyici *izleyici);

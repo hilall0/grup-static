@@ -44,6 +44,9 @@ void deadlock_baslat(DeadlockIzleyici *izleyici, const SistemConfig *config) {
 
     izleyici->kaynak_sayisi = config->tampon_sayisi;
     izleyici->thread_sayisi = config->thread_sayisi;
+    izleyici->tespit_edilen_deadlock = 0;
+    izleyici->benzersiz_deadlock_sayisi = 0;
+    izleyici->deadlock_aktif_mi = 0;
 
     for (int i = 0; i < izleyici->kaynak_sayisi; i++) {
         izleyici->kaynaklar[i].sahip_thread_idx = -1;
@@ -135,15 +138,26 @@ int deadlock_kontrol_et(DeadlockIzleyici *izleyici, int esik_ms) {
 
     if (deadlock_var) {
         izleyici->tespit_edilen_deadlock++;
-        printf("\n[DEADLOCK TESPIT EDILDI] Dongusel bekleme (Circular Wait) bulundu!\n");
-        printf("  Bekleme Zinciri: %s", izleyici->threadler[dongu_bas].isim);
 
-        int cur = dongu_son;
-        while (cur != dongu_bas && cur != -1) {
-            printf(" <- %s", izleyici->threadler[cur].isim);
-            cur = ebeveyn[cur];
+        /* Yalnızca yeni başlayan bir kilitlenme ise benzersiz sayacı artır */
+        if (!izleyici->deadlock_aktif_mi) {
+            izleyici->deadlock_aktif_mi = 1;
+            izleyici->benzersiz_deadlock_sayisi++;
+
+            printf("\n[DEADLOCK TESPIT EDILDI] Yeni dongusel bekleme (Circular Wait) bulundu! (Olay #%d)\n",
+                   izleyici->benzersiz_deadlock_sayisi);
+            printf("  Bekleme Zinciri: %s", izleyici->threadler[dongu_bas].isim);
+
+            int cur = dongu_son;
+            while (cur != dongu_bas && cur != -1) {
+                printf(" <- %s", izleyici->threadler[cur].isim);
+                cur = ebeveyn[cur];
+            }
+            printf(" <- %s\n", izleyici->threadler[dongu_bas].isim);
         }
-        printf(" <- %s\n", izleyici->threadler[dongu_bas].isim);
+    } else {
+        /* Döngü çözüldüyse bayrağı sıfırla ki sonraki yeni kilitlenme sayılabilsin */
+        izleyici->deadlock_aktif_mi = 0;
     }
 
     /* 2) Uzun süredir bloke olmuş iş parçacıklarını uyar */
@@ -164,10 +178,18 @@ int deadlock_kontrol_et(DeadlockIzleyici *izleyici, int esik_ms) {
     return deadlock_var;
 }
 
+int deadlock_benzersiz_sayisi_getir(DeadlockIzleyici *izleyici) {
+    pthread_mutex_lock(&izleyici->ic_kilit);
+    int sayi = izleyici->benzersiz_deadlock_sayisi;
+    pthread_mutex_unlock(&izleyici->ic_kilit);
+    return sayi;
+}
+
 void deadlock_rapor_yazdir(DeadlockIzleyici *izleyici) {
     pthread_mutex_lock(&izleyici->ic_kilit);
     printf("\n=== DEADLOCK VE CEKISME RAPORU ===\n");
-    printf("Tespit edilen deadlock sayisi: %d\n", izleyici->tespit_edilen_deadlock);
+    printf("Benzersiz deadlock olay sayisi: %d\n", izleyici->benzersiz_deadlock_sayisi);
+    printf("Toplam tespit sayisi (kontrol bazli): %d\n", izleyici->tespit_edilen_deadlock);
 
     printf("Kaynak cekismeleri:\n");
     for (int i = 0; i < izleyici->kaynak_sayisi; i++) {
