@@ -1,0 +1,7 @@
+﻿*.o
+*.out
+*.exe
+*.dSYM/
+outputs/*.log
+outputs/*.txt
+.DS_Store
