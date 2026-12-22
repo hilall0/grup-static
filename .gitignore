@@ -5,3 +5,4 @@
 outputs/*.log
 outputs/*.txt
 .DS_Store
+/build/
