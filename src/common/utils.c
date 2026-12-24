@@ -86,7 +86,10 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
             if (sem_bekle_sonlandirilabilir(&tampon->bos_slot,
                                             &tampon->durdur,
                                             baglam->calisiyor) != 0) {
-                /* Durdurma nedeniyle biten beklemelerde metrics_bekleme_tamamla() çağrılmaz. */
+                return -1;
+            }
+            if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+                sem_post(&tampon->bos_slot);
                 return -1;
             }
             if (baglam->metrik) {
@@ -115,6 +118,11 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
                        "Mutex bekleniyor");
         }
         pthread_mutex_lock(&tampon->kilit);
+        if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+            pthread_mutex_unlock(&tampon->kilit);
+            sem_post(&tampon->bos_slot);
+            return -1;
+        }
         if (baglam->metrik) {
             metrics_bekleme_tamamla(baglam->metrik, thread_idx);
         }
@@ -189,7 +197,10 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
             if (sem_bekle_sonlandirilabilir(&tampon->dolu_slot,
                                             &tampon->durdur,
                                             baglam->calisiyor) != 0) {
-                /* Durdurma nedeniyle biten beklemelerde metrics_bekleme_tamamla() çağrılmaz. */
+                return -1;
+            }
+            if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+                sem_post(&tampon->dolu_slot);
                 return -1;
             }
             if (baglam->metrik) {
@@ -218,6 +229,11 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
                        "Mutex bekleniyor");
         }
         pthread_mutex_lock(&tampon->kilit);
+        if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+            pthread_mutex_unlock(&tampon->kilit);
+            sem_post(&tampon->dolu_slot);
+            return -1;
+        }
         if (baglam->metrik) {
             metrics_bekleme_tamamla(baglam->metrik, thread_idx);
         }
