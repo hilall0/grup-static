@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "utils.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,64 +17,74 @@ typedef struct {
     int thread_idx;
     int ilk_kaynak;
     int ikinci_kaynak;
-    SinirliTampon *tamponlar;
-    DeadlockIzleyici *deadlock;
-    Logger *logger;
-    atomic_int *calisiyor;
+    OrtakBaglam *baglam;
+    atomic_int *hazir;
 } YapayDeadlockArg;
 
-static void *yapay_deadlock_thread(void *arg) {
-    YapayDeadlockArg *a = (YapayDeadlockArg *)arg;
-    pthread_mutex_t *ilk_mutex = &a->tamponlar[a->ilk_kaynak].kilit;
-    pthread_mutex_t *ikinci_mutex = &a->tamponlar[a->ikinci_kaynak].kilit;
-    const char *isim = a->deadlock->threadler[a->thread_idx].isim;
+/* Aynı mutex için tekrar denemeler tek bir bekleme aralığıdır.
+ * Durdurma sırasında açık kalan aralığı metrics_bitir hesaplar. */
+static int test_kilidi_al(YapayDeadlockArg *a, int kaynak) {
+    OrtakBaglam *b = a->baglam;
+    SinirliTampon *tampon = &b->tamponlar[kaynak];
+    const char *isim = b->config->threadler[a->thread_idx].isim;
+    int bekliyor = 0;
 
-    /* 1. Kaynağın GERÇEK mutex kilidini al */
-    deadlock_bekleme_bildir(a->deadlock, a->thread_idx, a->ilk_kaynak);
-    pthread_mutex_lock(ilk_mutex);
-    deadlock_kilit_alindi(a->deadlock, a->thread_idx, a->ilk_kaynak);
-    if (a->logger) {
-        logger_yaz(a->logger, LOG_KILIT_ALMA, isim,
-                   a->tamponlar[a->ilk_kaynak].isim,
-                   "Ilk kaynak mutex kilidi alindi (ters sira testi)");
-    }
-
-    /* Diğer thread'in de kendi ilk mutex kilidini alması için kısa bekleme */
-    struct timespec kisa_bekle = { .tv_sec = 0, .tv_nsec = 200000000L }; /* 200 ms */
-    nanosleep(&kisa_bekle, NULL);
-
-    /* 2. Kaynağın GERÇEK mutex kilidini almayı dene (döngüsel bekleme burada oluşur) */
-    deadlock_bekleme_bildir(a->deadlock, a->thread_idx, a->ikinci_kaynak);
-    if (a->logger) {
-        logger_yaz(a->logger, LOG_KILIT_ALMA, isim,
-                   a->tamponlar[a->ikinci_kaynak].isim,
-                   "Ikinci kaynak mutex kilidi bekleniyor (dongusel bekleme)");
-    }
-
-    int ikinci_alindi = 0;
-    while (atomic_load(a->calisiyor)) {
-        if (pthread_mutex_trylock(ikinci_mutex) == 0) {
-            ikinci_alindi = 1;
-            deadlock_kilit_alindi(a->deadlock, a->thread_idx, a->ikinci_kaynak);
-            break;
+    while (atomic_load(b->calisiyor)) {
+        int rc = pthread_mutex_trylock(&tampon->kilit);
+        if (rc == 0) {
+            if (!atomic_load(b->calisiyor)) {
+                pthread_mutex_unlock(&tampon->kilit);
+                return -1;
+            }
+            if (bekliyor && b->metrik)
+                metrics_bekleme_tamamla(b->metrik, a->thread_idx);
+            deadlock_kilit_alindi(b->deadlock, a->thread_idx, kaynak);
+            if (b->logger)
+                logger_yaz(b->logger, LOG_KILIT_ALMA, isim, tampon->isim, "Mutex alindi");
+            return 0;
         }
-        struct timespec bekle = { .tv_sec = 0, .tv_nsec = 50000000L }; /* 50 ms */
-        nanosleep(&bekle, NULL);
+        if (rc != EBUSY) {
+            fprintf(stderr, "%s mutex hatası: %s\n", isim, strerror(rc));
+            atomic_store(b->calisiyor, 0);
+            return -1;
+        }
+        if (!bekliyor) {
+            bekliyor = 1;
+            if (b->metrik)
+                metrics_bekleme_baslat(b->metrik, a->thread_idx, BEKLEME_MUTEX);
+            deadlock_bekleme_bildir(b->deadlock, a->thread_idx, kaynak);
+            if (b->logger)
+                logger_yaz(b->logger, LOG_BEKLEME, isim, tampon->isim, "Mutex bekleniyor");
+        }
+        ms_bekle_kontrollu(10, b->calisiyor);
     }
+    return -1;
+}
 
-    /* 60 sn süre dolduktan sonra güvenli çıkış: tutulan gerçek mutex kilitlerini bırak */
-    if (ikinci_alindi) {
-        pthread_mutex_unlock(ikinci_mutex);
-        deadlock_kilit_birakildi(a->deadlock, a->thread_idx, a->ikinci_kaynak);
-    }
+/* Yalnızca bu iş parçacığının gerçekten edindiği kilidi bırakır. */
+static void test_kilidi_birak(YapayDeadlockArg *a, int kaynak) {
+    OrtakBaglam *b = a->baglam;
+    SinirliTampon *tampon = &b->tamponlar[kaynak];
+    deadlock_kilit_birakildi(b->deadlock, a->thread_idx, kaynak);
+    pthread_mutex_unlock(&tampon->kilit);
+    if (b->logger)
+        logger_yaz(b->logger, LOG_KILIT_BIRAKMA, b->config->threadler[a->thread_idx].isim,
+                   tampon->isim, "Mutex birakildi");
+}
 
-    pthread_mutex_unlock(ilk_mutex);
-    deadlock_kilit_birakildi(a->deadlock, a->thread_idx, a->ilk_kaynak);
-    if (a->logger) {
-        logger_yaz(a->logger, LOG_KILIT_BIRAKMA, isim,
-                   a->tamponlar[a->ilk_kaynak].isim,
-                   "Deney sonu: mutex kilidi birakildi");
-    }
+static void *yapay_deadlock_thread(void *arg) {
+    YapayDeadlockArg *a = arg;
+    if (test_kilidi_al(a, a->ilk_kaynak) != 0) return NULL;
+
+    /* Her iki giriş kilidi edinilmeden çıkış kilidini deneme.
+     * Koordinasyon süresi mutex beklemesi olarak kaydedilmez. */
+    atomic_fetch_add(a->hazir, 1);
+    while (atomic_load(a->hazir) < 2 && atomic_load(a->baglam->calisiyor))
+        ms_bekle_kontrollu(1, a->baglam->calisiyor);
+
+    if (test_kilidi_al(a, a->ikinci_kaynak) == 0)
+        test_kilidi_birak(a, a->ikinci_kaynak);
+    test_kilidi_birak(a, a->ilk_kaynak);
     return NULL;
 }
 
@@ -88,6 +99,24 @@ int main(int argc, char **argv) {
         return 1;
     }
     config_yazdir(&config);
+
+    /* Satır sırası değişse de yalnızca karşılıklı C3 ve C4 zincirlerini seç. */
+    int c3 = -1, c4 = -1;
+    if (yapay_deadlock_modu) {
+        for (int i = 0; i < config.thread_sayisi; ++i) {
+            const IsParcacigiAyar *t = &config.threadler[i];
+            if (t->tur != THREAD_ZINCIR) continue;
+            if (strcmp(t->isim, "C3") == 0) c3 = i;
+            if (strcmp(t->isim, "C4") == 0) c4 = i;
+        }
+        if (c3 < 0 || c4 < 0 ||
+            config.threadler[c3].girdi_tampon_idx == config.threadler[c4].girdi_tampon_idx ||
+            config.threadler[c3].girdi_tampon_idx != config.threadler[c4].cikti_tampon_idx ||
+            config.threadler[c4].girdi_tampon_idx != config.threadler[c3].cikti_tampon_idx) {
+            fprintf(stderr, "--deadlock-test için karşılıklı C3 ve C4 zincirleri gerekli.\n");
+            return 1;
+        }
+    }
 
     SinirliTampon tamponlar[MAX_TAMPON];
     memset(tamponlar, 0, sizeof(tamponlar));
@@ -122,36 +151,27 @@ int main(int argc, char **argv) {
     YapayDeadlockArg d_args[2];
     int olusturulan_thread = 0;
 
-    if (yapay_deadlock_modu && config.tampon_sayisi >= 2 && config.thread_sayisi >= 2) {
-        printf("\n[BILGI] Deney 3 Yapay Deadlock Modu Aktif (Gercek mutex A->B ve B->A, tum %d thread calisiyor).\n",
-               config.thread_sayisi);
-        /* İlk 2 thread (P1, P2): Gerçek ters sıralı mutex beklemesi */
-        d_args[0] = (YapayDeadlockArg){ 0, 0, 1, tamponlar, &deadlock, logger, &calisiyor };
-        d_args[1] = (YapayDeadlockArg){ 1, 1, 0, tamponlar, &deadlock, logger, &calisiyor };
-
-        pthread_create(&threads[0], NULL, yapay_deadlock_thread, &d_args[0]);
-        pthread_create(&threads[1], NULL, yapay_deadlock_thread, &d_args[1]);
-
-        /* Kalan tüm thread'ler normal şekilde başlatılır (ör. Deney 3 için toplam 9 thread) */
-        for (int i = 2; i < config.thread_sayisi; i++) {
-            args[i].thread_idx = i;
-            args[i].baglam = &baglam;
-            void *(*fn)(void *) = (config.threadler[i].tur == THREAD_TUKETICI)
-                                      ? tuketici_calistir
-                                      : uretici_calistir;
-            pthread_create(&threads[i], NULL, fn, &args[i]);
+    atomic_int hazir = 0;
+    for (int i = 0; i < config.thread_sayisi; ++i) {
+        const IsParcacigiAyar *t = &config.threadler[i];
+        int rc;
+        if (i == c3 || i == c4) {
+            YapayDeadlockArg *d = &d_args[i == c3 ? 0 : 1];
+            *d = (YapayDeadlockArg){ i, t->girdi_tampon_idx, t->cikti_tampon_idx,
+                                     &baglam, &hazir };
+            rc = pthread_create(&threads[i], NULL, yapay_deadlock_thread, d);
+        } else {
+            args[i] = (ThreadArg){ i, &baglam };
+            void *(*fn)(void *) = t->tur == THREAD_TUKETICI
+                                      ? tuketici_calistir : uretici_calistir;
+            rc = pthread_create(&threads[i], NULL, fn, &args[i]);
         }
-        olusturulan_thread = config.thread_sayisi;
-    } else {
-        for (int i = 0; i < config.thread_sayisi; i++) {
-            args[i].thread_idx = i;
-            args[i].baglam = &baglam;
-            void *(*fn)(void *) = (config.threadler[i].tur == THREAD_TUKETICI)
-                                      ? tuketici_calistir
-                                      : uretici_calistir;
-            pthread_create(&threads[i], NULL, fn, &args[i]);
+        if (rc != 0) {
+            fprintf(stderr, "%s başlatılamadı: %s\n", t->isim, strerror(rc));
+            atomic_store(&calisiyor, 0);
+            break;
         }
-        olusturulan_thread = config.thread_sayisi;
+        ++olusturulan_thread;
     }
 
     /* Monoton saat ile hedef süreyi takip et ve periyodik deadlock kontrolü yap */
@@ -241,5 +261,5 @@ int main(int argc, char **argv) {
     for (int i = 0; i < config.tampon_sayisi; i++) {
         tampon_temizle(&tamponlar[i]);
     }
-    return 0;
+    return olusturulan_thread == config.thread_sayisi ? 0 : 1;
 }
