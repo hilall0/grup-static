@@ -2,14 +2,26 @@
 #include <stdio.h>
 
 void *tuketici_calistir(void *arg) {
+    /* İş parçacığı argüman ve bağlam doğrulaması */
+    if (!arg) return NULL;
     ThreadArg *targ = (ThreadArg *)arg;
     OrtakBaglam *baglam = targ->baglam;
     int idx = targ->thread_idx;
+    if (!baglam || !baglam->config || !baglam->tamponlar || !baglam->calisiyor) {
+        return NULL;
+    }
+    if (idx < 0 || idx >= baglam->config->thread_sayisi) {
+        return NULL;
+    }
+
     const IsParcacigiAyar *ayar = &baglam->config->threadler[idx];
 
     while (atomic_load(baglam->calisiyor)) {
         int veri = 0;
-        if (ayar->girdi_tampon_idx < 0) break;
+        if (ayar->girdi_tampon_idx < 0 ||
+            ayar->girdi_tampon_idx >= baglam->config->tampon_sayisi) {
+            break;
+        }
 
         if (tampon_al(&baglam->tamponlar[ayar->girdi_tampon_idx],
                       &veri, idx, baglam) != 0) {
@@ -17,7 +29,9 @@ void *tuketici_calistir(void *arg) {
         }
 
         if (baglam->metrik) {
-            metrics_tuketim_kaydet(baglam->metrik, idx);
+            if (metrics_tuketim_kaydet(baglam->metrik, idx, 0) != 0) {
+                /* Metrik kaydı başarısız olsa da akışı kesmeyelim */
+            }
         }
         if (baglam->logger) {
             char msg[64];

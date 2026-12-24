@@ -10,7 +10,11 @@
 /* sem_timedwait() POSIX gereği CLOCK_REALTIME bekler. */
 static struct timespec gelecek_zaman_ms(int ek_ms) {
     struct timespec ts;
-    clock_gettime(CLOCK_REALTIME, &ts);
+    if (clock_gettime(CLOCK_REALTIME, &ts) != 0) {
+        ts.tv_sec = 0;
+        ts.tv_nsec = 0;
+        return ts;
+    }
     ts.tv_sec += ek_ms / 1000;
     ts.tv_nsec += (long)(ek_ms % 1000) * 1000000L;
     if (ts.tv_nsec >= 1000000000L) {
@@ -66,7 +70,7 @@ static int sem_bekle_sonlandirilabilir(sem_t *sem, atomic_int *durdur,
 
 int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
                 OrtakBaglam *baglam) {
-    if (!tampon || !baglam) return -1;
+    if (!tampon || !baglam || !baglam->config || !baglam->calisiyor) return -1;
     if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) return -1;
 
     const char *t_adi = baglam->config->threadler[thread_idx].isim;
@@ -75,6 +79,9 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
     /* 1) Boş slot bekle (tampon kilidi dışında, deadlock grafiğine eklenmez) */
     if (sem_trywait(&tampon->bos_slot) != 0) {
         if (errno == EAGAIN) {
+            if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+                return -1;
+            }
             if (baglam->metrik) {
                 metrics_bekleme_baslat(baglam->metrik, thread_idx,
                                        BEKLEME_TAMPON_DOLU);
@@ -105,8 +112,13 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
         return -1;
     }
 
-    /* 2) Mutex al (sadece gerçek kilit beklemeleri deadlock grafiğine eklenir) */
-    if (pthread_mutex_trylock(&tampon->kilit) != 0) {
+    /* 2) Mutex al (EBUSY ile gerçek hatayı ayır) */
+    int trylock_rc = pthread_mutex_trylock(&tampon->kilit);
+    if (trylock_rc != 0) {
+        if (trylock_rc != EBUSY) {
+            sem_post(&tampon->bos_slot);
+            return -1;
+        }
         if (baglam->metrik) {
             metrics_bekleme_baslat(baglam->metrik, thread_idx, BEKLEME_MUTEX);
         }
@@ -117,8 +129,14 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
             logger_yaz(baglam->logger, LOG_BEKLEME, t_adi, tampon->isim,
                        "Mutex bekleniyor");
         }
-        pthread_mutex_lock(&tampon->kilit);
+        if (pthread_mutex_lock(&tampon->kilit) != 0) {
+            sem_post(&tampon->bos_slot);
+            return -1;
+        }
         if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+            if (baglam->deadlock && t_idx_tampon >= 0) {
+                deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
+            }
             pthread_mutex_unlock(&tampon->kilit);
             sem_post(&tampon->bos_slot);
             return -1;
@@ -131,20 +149,18 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
     if (baglam->deadlock && t_idx_tampon >= 0) {
         deadlock_kilit_alindi(baglam->deadlock, thread_idx, t_idx_tampon);
     }
-    if (baglam->logger) {
-        logger_yaz(baglam->logger, LOG_KILIT_ALMA, t_adi, tampon->isim,
-                   "Mutex alindi");
-    }
 
     if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
-        if (baglam->logger) {
-            logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
-                       "Mutex birakildi");
-        }
         if (baglam->deadlock && t_idx_tampon >= 0) {
             deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
         }
         pthread_mutex_unlock(&tampon->kilit);
+        if (baglam->logger) {
+            logger_yaz(baglam->logger, LOG_KILIT_ALMA, t_adi, tampon->isim,
+                       "Mutex alindi");
+            logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
+                       "Mutex birakildi");
+        }
         sem_post(&tampon->bos_slot);
         return -1;
     }
@@ -154,30 +170,30 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
     tampon->son = (tampon->son + 1) % tampon->kapasite;
     tampon->eleman_sayisi++;
 
-    if (baglam->logger) {
-        logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
-                   "Mutex birakildi");
-    }
     if (baglam->deadlock && t_idx_tampon >= 0) {
         deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
     }
     pthread_mutex_unlock(&tampon->kilit);
 
-    /* 3) Dolu slot sayacını artır */
-    sem_post(&tampon->dolu_slot);
-
-    /* Loglama kilit dışında */
+    /* Kilit bırakıldıktan sonra loglama */
     if (baglam->logger) {
         char msg[64];
+        logger_yaz(baglam->logger, LOG_KILIT_ALMA, t_adi, tampon->isim,
+                   "Mutex alindi");
+        logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
+                   "Mutex birakildi");
         snprintf(msg, sizeof(msg), "Uretilen deger=%d eklendi", deger);
         logger_yaz(baglam->logger, LOG_URETIM, t_adi, tampon->isim, msg);
     }
+
+    /* 3) Dolu slot sayacını artır */
+    sem_post(&tampon->dolu_slot);
     return 0;
 }
 
 int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
               OrtakBaglam *baglam) {
-    if (!tampon || !deger || !baglam) return -1;
+    if (!tampon || !deger || !baglam || !baglam->config || !baglam->calisiyor) return -1;
     if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) return -1;
 
     const char *t_adi = baglam->config->threadler[thread_idx].isim;
@@ -186,6 +202,9 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
     /* 1) Dolu slot bekle (deadlock grafiğine eklenmez) */
     if (sem_trywait(&tampon->dolu_slot) != 0) {
         if (errno == EAGAIN) {
+            if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+                return -1;
+            }
             if (baglam->metrik) {
                 metrics_bekleme_baslat(baglam->metrik, thread_idx,
                                        BEKLEME_TAMPON_BOS);
@@ -216,8 +235,13 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
         return -1;
     }
 
-    /* 2) Mutex al */
-    if (pthread_mutex_trylock(&tampon->kilit) != 0) {
+    /* 2) Mutex al (EBUSY ile gerçek hatayı ayır) */
+    int trylock_rc = pthread_mutex_trylock(&tampon->kilit);
+    if (trylock_rc != 0) {
+        if (trylock_rc != EBUSY) {
+            sem_post(&tampon->dolu_slot);
+            return -1;
+        }
         if (baglam->metrik) {
             metrics_bekleme_baslat(baglam->metrik, thread_idx, BEKLEME_MUTEX);
         }
@@ -228,8 +252,14 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
             logger_yaz(baglam->logger, LOG_BEKLEME, t_adi, tampon->isim,
                        "Mutex bekleniyor");
         }
-        pthread_mutex_lock(&tampon->kilit);
+        if (pthread_mutex_lock(&tampon->kilit) != 0) {
+            sem_post(&tampon->dolu_slot);
+            return -1;
+        }
         if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+            if (baglam->deadlock && t_idx_tampon >= 0) {
+                deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
+            }
             pthread_mutex_unlock(&tampon->kilit);
             sem_post(&tampon->dolu_slot);
             return -1;
@@ -242,20 +272,18 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
     if (baglam->deadlock && t_idx_tampon >= 0) {
         deadlock_kilit_alindi(baglam->deadlock, thread_idx, t_idx_tampon);
     }
-    if (baglam->logger) {
-        logger_yaz(baglam->logger, LOG_KILIT_ALMA, t_adi, tampon->isim,
-                   "Mutex alindi");
-    }
 
     if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
-        if (baglam->logger) {
-            logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
-                       "Mutex birakildi");
-        }
         if (baglam->deadlock && t_idx_tampon >= 0) {
             deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
         }
         pthread_mutex_unlock(&tampon->kilit);
+        if (baglam->logger) {
+            logger_yaz(baglam->logger, LOG_KILIT_ALMA, t_adi, tampon->isim,
+                       "Mutex alindi");
+            logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
+                       "Mutex birakildi");
+        }
         sem_post(&tampon->dolu_slot);
         return -1;
     }
@@ -264,14 +292,18 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
     tampon->bas = (tampon->bas + 1) % tampon->kapasite;
     tampon->eleman_sayisi--;
 
-    if (baglam->logger) {
-        logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
-                   "Mutex birakildi");
-    }
     if (baglam->deadlock && t_idx_tampon >= 0) {
         deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
     }
     pthread_mutex_unlock(&tampon->kilit);
+
+    /* Kilit bırakıldıktan sonra loglama */
+    if (baglam->logger) {
+        logger_yaz(baglam->logger, LOG_KILIT_ALMA, t_adi, tampon->isim,
+                   "Mutex alindi");
+        logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
+                   "Mutex birakildi");
+    }
 
     sem_post(&tampon->bos_slot);
     return 0;
