@@ -16,6 +16,7 @@ typedef struct {
     int thread_idx;
     int ilk_kaynak;
     int ikinci_kaynak;
+    SinirliTampon *tamponlar;
     DeadlockIzleyici *deadlock;
     Logger *logger;
     atomic_int *calisiyor;
@@ -23,39 +24,55 @@ typedef struct {
 
 static void *yapay_deadlock_thread(void *arg) {
     YapayDeadlockArg *a = (YapayDeadlockArg *)arg;
+    pthread_mutex_t *ilk_mutex = &a->tamponlar[a->ilk_kaynak].kilit;
+    pthread_mutex_t *ikinci_mutex = &a->tamponlar[a->ikinci_kaynak].kilit;
+    const char *isim = a->deadlock->threadler[a->thread_idx].isim;
 
-    /* 1. Kaynağı al */
+    /* 1. Kaynağın GERÇEK mutex kilidini al */
+    deadlock_bekleme_bildir(a->deadlock, a->thread_idx, a->ilk_kaynak);
+    pthread_mutex_lock(ilk_mutex);
     deadlock_kilit_alindi(a->deadlock, a->thread_idx, a->ilk_kaynak);
     if (a->logger) {
-        logger_yaz(a->logger, LOG_KILIT_ALMA,
-                   a->deadlock->threadler[a->thread_idx].isim,
-                   NULL, "Ilk kaynak kilidi alindi (ters sira testi)");
+        logger_yaz(a->logger, LOG_KILIT_ALMA, isim,
+                   a->tamponlar[a->ilk_kaynak].isim,
+                   "Ilk kaynak mutex kilidi alindi (ters sira testi)");
     }
 
-    /* Diğer thread'in de kendi ilk kaynağını alması için kısa bekleme */
+    /* Diğer thread'in de kendi ilk mutex kilidini alması için kısa bekleme */
     struct timespec kisa_bekle = { .tv_sec = 0, .tv_nsec = 200000000L }; /* 200 ms */
     nanosleep(&kisa_bekle, NULL);
 
-    /* 2. Kaynağı bekle (döngüsel bekleme burada oluşur!) */
+    /* 2. Kaynağın GERÇEK mutex kilidini almayı dene (döngüsel bekleme burada oluşur) */
     deadlock_bekleme_bildir(a->deadlock, a->thread_idx, a->ikinci_kaynak);
     if (a->logger) {
-        logger_yaz(a->logger, LOG_KILIT_ALMA,
-                   a->deadlock->threadler[a->thread_idx].isim,
-                   NULL, "Ikinci kaynak bekleniyor (dongusel bekleme)");
+        logger_yaz(a->logger, LOG_KILIT_ALMA, isim,
+                   a->tamponlar[a->ikinci_kaynak].isim,
+                   "Ikinci kaynak mutex kilidi bekleniyor (dongusel bekleme)");
     }
 
-    /* Monitor deadlock'u tespit edip durdurana kadar bekle */
+    int ikinci_alindi = 0;
     while (atomic_load(a->calisiyor)) {
+        if (pthread_mutex_trylock(ikinci_mutex) == 0) {
+            ikinci_alindi = 1;
+            deadlock_kilit_alindi(a->deadlock, a->thread_idx, a->ikinci_kaynak);
+            break;
+        }
         struct timespec bekle = { .tv_sec = 0, .tv_nsec = 50000000L }; /* 50 ms */
         nanosleep(&bekle, NULL);
     }
 
-    /* Güvenli çıkış: kilidi bırak */
+    /* 60 sn süre dolduktan sonra güvenli çıkış: tutulan gerçek mutex kilitlerini bırak */
+    if (ikinci_alindi) {
+        pthread_mutex_unlock(ikinci_mutex);
+        deadlock_kilit_birakildi(a->deadlock, a->thread_idx, a->ikinci_kaynak);
+    }
+
+    pthread_mutex_unlock(ilk_mutex);
     deadlock_kilit_birakildi(a->deadlock, a->thread_idx, a->ilk_kaynak);
     if (a->logger) {
-        logger_yaz(a->logger, LOG_KILIT_BIRAKMA,
-                   a->deadlock->threadler[a->thread_idx].isim,
-                   NULL, "Deadlock tespiti sonrasi kilit birakildi");
+        logger_yaz(a->logger, LOG_KILIT_BIRAKMA, isim,
+                   a->tamponlar[a->ilk_kaynak].isim,
+                   "Deney sonu: mutex kilidi birakildi");
     }
     return NULL;
 }
@@ -106,15 +123,25 @@ int main(int argc, char **argv) {
     int olusturulan_thread = 0;
 
     if (yapay_deadlock_modu && config.tampon_sayisi >= 2 && config.thread_sayisi >= 2) {
-        printf("\n[BILGI] Deney 3 Yapay Deadlock Modu Aktif (A->B ve B->A ters sira kilit alma).\n");
-        /* Thread 0: A (0) alır, B (1) bekler */
-        d_args[0] = (YapayDeadlockArg){ 0, 0, 1, &deadlock, logger, &calisiyor };
-        /* Thread 1: B (1) alır, A (0) bekler */
-        d_args[1] = (YapayDeadlockArg){ 1, 1, 0, &deadlock, logger, &calisiyor };
+        printf("\n[BILGI] Deney 3 Yapay Deadlock Modu Aktif (Gercek mutex A->B ve B->A, tum %d thread calisiyor).\n",
+               config.thread_sayisi);
+        /* İlk 2 thread (P1, P2): Gerçek ters sıralı mutex beklemesi */
+        d_args[0] = (YapayDeadlockArg){ 0, 0, 1, tamponlar, &deadlock, logger, &calisiyor };
+        d_args[1] = (YapayDeadlockArg){ 1, 1, 0, tamponlar, &deadlock, logger, &calisiyor };
 
         pthread_create(&threads[0], NULL, yapay_deadlock_thread, &d_args[0]);
         pthread_create(&threads[1], NULL, yapay_deadlock_thread, &d_args[1]);
-        olusturulan_thread = 2;
+
+        /* Kalan tüm thread'ler normal şekilde başlatılır (ör. Deney 3 için toplam 9 thread) */
+        for (int i = 2; i < config.thread_sayisi; i++) {
+            args[i].thread_idx = i;
+            args[i].baglam = &baglam;
+            void *(*fn)(void *) = (config.threadler[i].tur == THREAD_TUKETICI)
+                                      ? tuketici_calistir
+                                      : uretici_calistir;
+            pthread_create(&threads[i], NULL, fn, &args[i]);
+        }
+        olusturulan_thread = config.thread_sayisi;
     } else {
         for (int i = 0; i < config.thread_sayisi; i++) {
             args[i].thread_idx = i;
@@ -142,12 +169,6 @@ int main(int argc, char **argv) {
                 if (logger) {
                     logger_yaz(logger, LOG_DEADLOCK, "MONITOR", NULL,
                                "Dongusel bekleme tespit edildi");
-                }
-                /* Yapay deadlock modunda tespit yapıldıktan sonra güvenli çıkış yap */
-                if (yapay_deadlock_modu) {
-                    printf("[BILGI] Deadlock yakalandi, deney guvenli sekilde sonlandiriliyor.\n");
-                    atomic_store(&calisiyor, 0);
-                    break;
                 }
             }
             sonraki_kontrol_ms += 1000.0;
@@ -192,10 +213,6 @@ int main(int argc, char **argv) {
         printf("Açık bekleme sayısı: %llu\n", (unsigned long long)rapor.acik_bekleme);
         printf("Toplam bloke süresi: %.3f ms\n", rapor.toplam_bloke_ms);
         printf("İş parçacığı başına bloke süresi:\n");
-        if (yapay_deadlock_modu && config.tampon_sayisi >= 2) {
-            printf("  Yapay testte yalnızca iki iş parçacığı çalışır. "
-                   "Simüle edilen beklemeler metrics modülüne bildirilmez.\n");
-        }
         for (int i = 0; i < rapor.thread_sayisi && i < olusturulan_thread; ++i) {
             printf("  %s: %.3f ms\n", config.threadler[i].isim, rapor.bloke_ms[i]);
         }
