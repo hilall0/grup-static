@@ -177,17 +177,46 @@ int main(int argc, char **argv) {
     };
     PerformansRaporu rapor;
     memset(&rapor, 0, sizeof(rapor));
-    metrics_bitir(metrik, &ozet, &rapor);
+    /* Bloke süreleri yalnızca metrics raporundan alınır. */
+    if (metrics_bitir(metrik, &ozet, &rapor) != 0) {
+        fprintf(stderr, "Performans raporu oluşturulamadı.\n");
+    } else {
+        printf("\n=== Performans raporu ===\n");
+        printf("Deney süresi: %.3f sn\n", rapor.sure_sn);
+        printf("Ara tüketim: %llu\n", (unsigned long long)rapor.ara_tuketim);
+        printf("Nihai tüketim: %llu\n", (unsigned long long)rapor.nihai_tuketim);
+        printf("Throughput: %.3f ürün/sn\n", rapor.throughput_urun_sn);
+        printf("Ortalama bekleme süresi: %.3f ms\n", rapor.ortalama_bekleme_ms);
+        printf("Tamamlanan bekleme sayısı: %llu\n",
+               (unsigned long long)rapor.tamamlanan_bekleme);
+        printf("Açık bekleme sayısı: %llu\n", (unsigned long long)rapor.acik_bekleme);
+        printf("Toplam bloke süresi: %.3f ms\n", rapor.toplam_bloke_ms);
+        printf("İş parçacığı başına bloke süresi:\n");
+        if (yapay_deadlock_modu && config.tampon_sayisi >= 2) {
+            printf("  Yapay testte yalnızca iki iş parçacığı çalışır. "
+                   "Simüle edilen beklemeler metrics modülüne bildirilmez.\n");
+        }
+        for (int i = 0; i < rapor.thread_sayisi && i < olusturulan_thread; ++i) {
+            printf("  %s: %.3f ms\n", config.threadler[i].isim, rapor.bloke_ms[i]);
+        }
 
-    deadlock_rapor_yazdir(&deadlock);
-    printf("Sure: %.2fs | Ara: %llu | Nihai: %llu | Throughput: %.2f/sn | Ort. Bekleme: %.2f ms\n",
-           rapor.sure_sn,
-           (unsigned long long)rapor.ara_tuketim,
-           (unsigned long long)rapor.nihai_tuketim,
-           rapor.throughput_urun_sn,
-           rapor.ortalama_bekleme_ms);
-    printf("Deadlock (Benzersiz / Toplam): %d / %d\n",
-           ozet.benzersiz_olay_sayisi, ozet.tespit_sayisi);
+        printf("Toplam deadlock tespiti: %d\n", rapor.deadlock_tespiti);
+        printf("Deadlock tespit sıklığı: %.6f tespit/sn\n", rapor.deadlock_tespit_sn);
+        if (rapor.benzersiz_deadlock < 0) {
+            printf("Benzersiz deadlock sayısı: bilinmiyor\n");
+            printf("Deadlock olay sıklığı: bilinmiyor\n");
+        } else {
+            printf("Benzersiz deadlock sayısı: %d\n", rapor.benzersiz_deadlock);
+            printf("Deadlock olay sıklığı: %.6f olay/sn\n", rapor.deadlock_olay_sn);
+        }
+    }
+
+    /* İşçiler sonlandı. İzleyiciden yalnızca kaynak çekişmelerini göster. */
+    printf("Kaynak çekişmeleri:\n");
+    for (int i = 0; i < deadlock.kaynak_sayisi; ++i) {
+        printf("  %s: %d çekişme\n", config.tamponlar[i].isim,
+               deadlock.kaynaklar[i].cekisme_sayisi);
+    }
 
     metrics_temizle(metrik);
     deadlock_temizle(&deadlock);
