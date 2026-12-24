@@ -86,9 +86,7 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
             if (sem_bekle_sonlandirilabilir(&tampon->bos_slot,
                                             &tampon->durdur,
                                             baglam->calisiyor) != 0) {
-                if (baglam->metrik) {
-                    metrics_bekleme_tamamla(baglam->metrik, thread_idx);
-                }
+                /* Durdurma nedeniyle biten beklemelerde metrics_bekleme_tamamla() çağrılmaz. */
                 return -1;
             }
             if (baglam->metrik) {
@@ -125,8 +123,16 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
     if (baglam->deadlock && t_idx_tampon >= 0) {
         deadlock_kilit_alindi(baglam->deadlock, thread_idx, t_idx_tampon);
     }
+    if (baglam->logger) {
+        logger_yaz(baglam->logger, LOG_KILIT_ALMA, t_adi, tampon->isim,
+                   "Mutex alindi");
+    }
 
     if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+        if (baglam->logger) {
+            logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
+                       "Mutex birakildi");
+        }
         if (baglam->deadlock && t_idx_tampon >= 0) {
             deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
         }
@@ -140,6 +146,10 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
     tampon->son = (tampon->son + 1) % tampon->kapasite;
     tampon->eleman_sayisi++;
 
+    if (baglam->logger) {
+        logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
+                   "Mutex birakildi");
+    }
     if (baglam->deadlock && t_idx_tampon >= 0) {
         deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
     }
@@ -179,9 +189,7 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
             if (sem_bekle_sonlandirilabilir(&tampon->dolu_slot,
                                             &tampon->durdur,
                                             baglam->calisiyor) != 0) {
-                if (baglam->metrik) {
-                    metrics_bekleme_tamamla(baglam->metrik, thread_idx);
-                }
+                /* Durdurma nedeniyle biten beklemelerde metrics_bekleme_tamamla() çağrılmaz. */
                 return -1;
             }
             if (baglam->metrik) {
@@ -218,8 +226,16 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
     if (baglam->deadlock && t_idx_tampon >= 0) {
         deadlock_kilit_alindi(baglam->deadlock, thread_idx, t_idx_tampon);
     }
+    if (baglam->logger) {
+        logger_yaz(baglam->logger, LOG_KILIT_ALMA, t_adi, tampon->isim,
+                   "Mutex alindi");
+    }
 
     if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+        if (baglam->logger) {
+            logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
+                       "Mutex birakildi");
+        }
         if (baglam->deadlock && t_idx_tampon >= 0) {
             deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
         }
@@ -232,6 +248,10 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
     tampon->bas = (tampon->bas + 1) % tampon->kapasite;
     tampon->eleman_sayisi--;
 
+    if (baglam->logger) {
+        logger_yaz(baglam->logger, LOG_KILIT_BIRAKMA, t_adi, tampon->isim,
+                   "Mutex birakildi");
+    }
     if (baglam->deadlock && t_idx_tampon >= 0) {
         deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
     }
