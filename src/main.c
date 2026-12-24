@@ -11,9 +11,59 @@ static double simdi_ms_monoton(void) {
     return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1000000.0;
 }
 
+/* --- Yapay Deadlock Testi (Deney 3) İçin Yardımcı Yapı ve Fonksiyon --- */
+typedef struct {
+    int thread_idx;
+    int ilk_kaynak;
+    int ikinci_kaynak;
+    DeadlockIzleyici *deadlock;
+    Logger *logger;
+    atomic_int *calisiyor;
+} YapayDeadlockArg;
+
+static void *yapay_deadlock_thread(void *arg) {
+    YapayDeadlockArg *a = (YapayDeadlockArg *)arg;
+
+    /* 1. Kaynağı al */
+    deadlock_kilit_alindi(a->deadlock, a->thread_idx, a->ilk_kaynak);
+    if (a->logger) {
+        logger_yaz(a->logger, LOG_KILIT_ALMA,
+                   a->deadlock->threadler[a->thread_idx].isim,
+                   NULL, "Ilk kaynak kilidi alindi (ters sira testi)");
+    }
+
+    /* Diğer thread'in de kendi ilk kaynağını alması için kısa bekleme */
+    struct timespec kisa_bekle = { .tv_sec = 0, .tv_nsec = 200000000L }; /* 200 ms */
+    nanosleep(&kisa_bekle, NULL);
+
+    /* 2. Kaynağı bekle (döngüsel bekleme burada oluşur!) */
+    deadlock_bekleme_bildir(a->deadlock, a->thread_idx, a->ikinci_kaynak);
+    if (a->logger) {
+        logger_yaz(a->logger, LOG_KILIT_ALMA,
+                   a->deadlock->threadler[a->thread_idx].isim,
+                   NULL, "Ikinci kaynak bekleniyor (dongusel bekleme)");
+    }
+
+    /* Monitor deadlock'u tespit edip durdurana kadar bekle */
+    while (atomic_load(a->calisiyor)) {
+        struct timespec bekle = { .tv_sec = 0, .tv_nsec = 50000000L }; /* 50 ms */
+        nanosleep(&bekle, NULL);
+    }
+
+    /* Güvenli çıkış: kilidi bırak */
+    deadlock_kilit_birakildi(a->deadlock, a->thread_idx, a->ilk_kaynak);
+    if (a->logger) {
+        logger_yaz(a->logger, LOG_KILIT_BIRAKMA,
+                   a->deadlock->threadler[a->thread_idx].isim,
+                   NULL, "Deadlock tespiti sonrasi kilit birakildi");
+    }
+    return NULL;
+}
+
 int main(int argc, char **argv) {
     const char *cfg_yolu = (argc > 1) ? argv[1] : "configs/deney3_deadlock.cfg";
     const char *log_yolu = (argc > 2) ? argv[2] : "deney.log";
+    int yapay_deadlock_modu = (argc > 3 && strcmp(argv[3], "--deadlock-test") == 0);
 
     SistemConfig config;
     if (config_yukle(cfg_yolu, &config) != 0) {
@@ -52,13 +102,29 @@ int main(int argc, char **argv) {
 
     pthread_t threads[MAX_THREAD];
     ThreadArg args[MAX_THREAD];
-    for (int i = 0; i < config.thread_sayisi; i++) {
-        args[i].thread_idx = i;
-        args[i].baglam = &baglam;
-        void *(*fn)(void *) = (config.threadler[i].tur == THREAD_TUKETICI)
-                                  ? tuketici_calistir
-                                  : uretici_calistir;
-        pthread_create(&threads[i], NULL, fn, &args[i]);
+    YapayDeadlockArg d_args[2];
+    int olusturulan_thread = 0;
+
+    if (yapay_deadlock_modu && config.tampon_sayisi >= 2 && config.thread_sayisi >= 2) {
+        printf("\n[BILGI] Deney 3 Yapay Deadlock Modu Aktif (A->B ve B->A ters sira kilit alma).\n");
+        /* Thread 0: A (0) alır, B (1) bekler */
+        d_args[0] = (YapayDeadlockArg){ 0, 0, 1, &deadlock, logger, &calisiyor };
+        /* Thread 1: B (1) alır, A (0) bekler */
+        d_args[1] = (YapayDeadlockArg){ 1, 1, 0, &deadlock, logger, &calisiyor };
+
+        pthread_create(&threads[0], NULL, yapay_deadlock_thread, &d_args[0]);
+        pthread_create(&threads[1], NULL, yapay_deadlock_thread, &d_args[1]);
+        olusturulan_thread = 2;
+    } else {
+        for (int i = 0; i < config.thread_sayisi; i++) {
+            args[i].thread_idx = i;
+            args[i].baglam = &baglam;
+            void *(*fn)(void *) = (config.threadler[i].tur == THREAD_TUKETICI)
+                                      ? tuketici_calistir
+                                      : uretici_calistir;
+            pthread_create(&threads[i], NULL, fn, &args[i]);
+        }
+        olusturulan_thread = config.thread_sayisi;
     }
 
     /* Monoton saat ile hedef süreyi takip et ve periyodik deadlock kontrolü yap */
@@ -76,6 +142,12 @@ int main(int argc, char **argv) {
                 if (logger) {
                     logger_yaz(logger, LOG_DEADLOCK, "MONITOR", NULL,
                                "Dongusel bekleme tespit edildi");
+                }
+                /* Yapay deadlock modunda tespit yapıldıktan sonra güvenli çıkış yap */
+                if (yapay_deadlock_modu) {
+                    printf("[BILGI] Deadlock yakalandi, deney guvenli sekilde sonlandiriliyor.\n");
+                    atomic_store(&calisiyor, 0);
+                    break;
                 }
             }
             sonraki_kontrol_ms += 1000.0;
@@ -95,7 +167,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < config.tampon_sayisi; i++) {
         tampon_durdur(&tamponlar[i]);
     }
-    for (int i = 0; i < config.thread_sayisi; i++) {
+    for (int i = 0; i < olusturulan_thread; i++) {
         pthread_join(threads[i], NULL);
     }
 
