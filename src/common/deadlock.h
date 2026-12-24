@@ -13,30 +13,34 @@ typedef struct {
 
 /* Bir iş parçacığına ait izleme bilgisi */
 typedef struct {
-    char isim[MAX_ISIM_UZUNLUK]; /* Thread adı (ör: P1, C1) */
+    char isim[MAX_ISIM_UZUNLUK]; /* Thread adı (ör: P1, C3) */
     int beklenen_kaynak_idx;     /* Beklediği kaynağın indeksi (-1 ise beklemiyor) */
-    struct timespec bekleme_bas; /* Beklemeye başladığı an */
+    struct timespec bekleme_bas; /* Beklemeye başladığı monoton zaman */
     double toplam_bloke_ms;      /* Toplam bloke kalma süresi (ms) */
-    int bloke_mi;                /* 1 ise şu an beklemede, 0 ise çalışıyor */
+    int bloke_mi;                /* 1 ise geçerli bir bekleme süresi ölçülüyor */
 } ThreadIzleme;
 
 /* Deadlock tespit modülünün ana yapısı */
 typedef struct {
     pthread_mutex_t ic_kilit;                /* İzleme verilerini koruyan mutex */
+    int kilit_hazir;                         /* 1 ise ic_kilit başlatılmıştır */
     int kaynak_sayisi;                       /* Toplam kaynak (tampon) sayısı */
     int thread_sayisi;                       /* Toplam iş parçacığı sayısı */
     KaynakDurum kaynaklar[MAX_TAMPON];       /* Kaynak durumları */
     ThreadIzleme threadler[MAX_THREAD];      /* Thread durumları */
     int tespit_edilen_deadlock;              /* Toplam deadlock kontrol tespit sayısı */
     int benzersiz_deadlock_sayisi;           /* Tekil (benzersiz) deadlock olay sayısı */
-    int deadlock_aktif_mi;                   /* 1: aynı deadlock sürüyor, 0: aktif deadlock yok */
+    int deadlock_aktif_mi;                   /* 1: aynı deadlock sürüyor, 0: aktif değil */
 } DeadlockIzleyici;
 
-/* İzleyiciyi başlangıç durumuna getirir. */
-void deadlock_baslat(DeadlockIzleyici *izleyici, const SistemConfig *config);
+/* İzleyiciyi başlangıç durumuna getirir. Başarıda 0, hatada -1 döndürür. */
+int deadlock_baslat(DeadlockIzleyici *izleyici, const SistemConfig *config);
 
 /* Bir thread'in kaynağa erişmek için beklemeye başladığını bildirir. */
 void deadlock_bekleme_bildir(DeadlockIzleyici *izleyici, int thread_idx, int kaynak_idx);
+
+/* Kilit alınamadan sonlanan (ör. kapanış) bir beklemeyi grafikten temizler. */
+void deadlock_bekleme_iptal(DeadlockIzleyici *izleyici, int thread_idx, int kaynak_idx);
 
 /* Bir thread'in kaynak kilidini başarıyla aldığını bildirir. */
 void deadlock_kilit_alindi(DeadlockIzleyici *izleyici, int thread_idx, int kaynak_idx);
@@ -50,10 +54,16 @@ void deadlock_kilit_birakildi(DeadlockIzleyici *izleyici, int thread_idx, int ka
  */
 int deadlock_kontrol_et(DeadlockIzleyici *izleyici, int esik_ms);
 
-/* Performans ölçümü için benzersiz (unique) deadlock sayısını döndürür. */
+/* Toplam deadlock tespit sayısını kilit korumalı döndürür. Hatada -1. */
+int deadlock_tespit_sayisi_getir(DeadlockIzleyici *izleyici);
+
+/* Benzersiz (unique) deadlock olay sayısını kilit korumalı döndürür. Hatada -1. */
 int deadlock_benzersiz_sayisi_getir(DeadlockIzleyici *izleyici);
 
-/* Tüm bloke sürelerini, kaynak çekişmelerini ve deadlock sayısını özetler. */
+/* Belirli bir kaynağın çekişme sayısını kilit korumalı döndürür. Hatada -1. */
+int deadlock_cekisme_getir(DeadlockIzleyici *izleyici, int kaynak_idx);
+
+/* Tüm bloke sürelerini, kaynak çekişmelerini ve deadlock sayılarını özetler. */
 void deadlock_rapor_yazdir(DeadlockIzleyici *izleyici);
 
 /* İzleyiciye ait iç kaynakları (mutex) temizler. */
