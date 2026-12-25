@@ -118,7 +118,7 @@ Tüm deneyler **60 saniye** sürecek şekilde ayarlanmıştır. Zincir iş parç
 
 ## Nihai performans sonuçları
 
-Ölçümler `919544fac9802b24e079c6ff471b0d4deddb4f8a` sürümünde aynı derlenmiş uygulamayla sırayla yapılmıştır. Her koşul bir kez çalıştırılmıştır. Sonuçlar bu çalıştırmalara aittir.
+Ölçümler `919544fac9802b24e079c6ff471b0d4deddb4f8a` kod sürümünde alınmış; `README.md` ve `logs_final/` dosyaları `8a447a4` commit'iyle repoya eklenmiştir. Her koşul bir kez çalıştırılmıştır. Sonuçlar bu çalıştırmalara aittir.
 
 | Ölçüm | D1 | D2 | D3 kontrollü | D3 normal | D4 | D5 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -149,3 +149,35 @@ Kontrollü D3'te dokuz iş parçacığının da deney sonunda açık beklemesi v
 | D3 normal | [deney3_normal.log](logs_final/deney3_normal.log) | [deney3_normal.txt](logs_final/deney3_normal.txt) |
 | D4 | [deney4.log](logs_final/deney4.log) | [deney4.txt](logs_final/deney4.txt) |
 | D5 | [deney5.log](logs_final/deney5.log) | [deney5.txt](logs_final/deney5.txt) |
+
+## b. Tasarım Yaklaşımı
+
+Çekirdek veri akışı, paylaşılan `OrtakBaglam` yapısı üzerinden birbirinden ayrılmış modüllerle kurgulanmıştır; doğrulama tablosundaki sayılar `8a447a4` sürümündeki `logs_final/` koşumlarına aittir.
+
+- **Sınırlı dairesel tampon (`src/common/utils.h`, `src/common/utils.c`):** Her tampon `veri` dizisi, `kapasite`, `bas`, `son`, `eleman_sayisi`, `kilit` (`pthread_mutex_t`), `bos_slot` (`sem_t`), `dolu_slot` (`sem_t`) ve `durdur` (`atomic_int`) alanlarını taşır. `tampon_baslat()` bellek ve senkronizasyon nesnelerini hazırlar; `tampon_temizle()` kapanışta geri toplar.
+- **Üretici ve zincir iş parçacıkları (`src/producer.c`):** `uretici_calistir()` önce argüman, bağlam ve indeks sınırlarını doğrular. Standart üreticiler artan tamsayıları çıktı tamponuna ekler. `THREAD_ZINCIR` (örneğin `A>C3>B` veya `B>C3>A` hattı) önce girdi tamponundan `tampon_al()` ile okur, `metrics_tuketim_kaydet()` ile ara tüketimi işler, `LOG_TUKETIM` kaydı düşer ve `veri + 1` değerini `tampon_ekle()` ile sonraki tampona aktarır.
+- **Nihai tüketiciler (`src/consumer.c`):** `tuketici_calistir()` girdi tamponundan veri alır, `metrics_tuketim_kaydet()` dönüşünü kontrol eder (`0` dışı durumda kapanış yarışını önlemek için döngüden `break` ile çıkar) ve `LOG_TUKETIM` kaydı yazar.
+- **Kontrollü bekleme ve kapanış:** `ms_bekle_kontrollu()` planlı aralıkları 20 ms'lik adımlarla bölerek `calisiyor` bayrağını yoklar; böylece 60 saniyelik deneylerde süre dolduğunda thread'ler takılmadan kapanır.
+
+## c. Senkronizasyon Tasarımı
+
+- **İki katmanlı senkronizasyon (Semafor + Mutex):** Kapasite yönetimi için semaforlar (`bos_slot`, `dolu_slot`), dairesel indis ve `eleman_sayisi` mutasyonları için `pthread_mutex_t` kullanılır. Semafor beklemesi kilit dışında tutularak gereksiz kilit tutma süresi azaltılır.
+- **Sonlandırılabilir bekleme ve yarış daraltma:** Tampon dolu/boş olduğunda `sem_trywait()` `EAGAIN` dönerse `sem_bekle_sonlandirilabilir()` 25 ms zaman aşımlı `sem_timedwait()` döngüsüyle `durdur` ve `calisiyor` durumlarını kontrol eder. `pthread_mutex_trylock()` sonucunda `EBUSY` ile gerçek hatalar ayrılır; bekleme öncesi ve `pthread_mutex_lock()` sonrası kapanış bayrakları yeniden sınanır.
+- **Kilitlenme izleyiciyle entegrasyon:** Mutex çekişmesinde `deadlock_bekleme_bildir()`, kilit alındığında `deadlock_kilit_alindi()`, normal bırakmada `deadlock_kilit_birakildi()`, kapanış veya hata çıkışında ise `deadlock_bekleme_iptal()` çağrılır.
+- **Kilit dışı loglama sırası:** `tampon_ekle()` ve `tampon_al()` içinde `LOG_KILIT_ALMA`, `LOG_KILIT_BIRAKMA` ve `LOG_URETIM` çağrıları `pthread_mutex_unlock()` sonrasına alınmıştır. Böylece mutex tutulurken `fflush()` kaynaklı gecikme önlenir ve loglarda `TUKETIM` kaydının `URETIM` önüne geçmesi engellenir.
+- **Deney sonuçlarıyla doğrulama:** Nihai koşularda `KILIT_ALMA` ve `KILIT_BIRAKMA` sayıları her koşulda dengelidir. Normal Deney 3'te kilitler ayrı ayrı alınıp bırakıldığı için kilitlenme oluşmaz (`208,894 ürün/sn`), kontrollü `--deadlock-test` modunda ise ters sıralı mutex beklemesi `C3 ← C4 ← C3` döngüsünü üretir (`0,000 ürün/sn`). D4 (`10` açık bekleme) ve D5 (`10` açık bekleme) ise üretim/tüketim hız farkı ve kapanış sayımının beklenen sonucudur.
+
+| Koşul | KILIT_ALMA | KILIT_BIRAKMA | Açık bekleme | Deadlock |
+| :--- | :---: | :---: | :---: | :---: |
+| D1 (`logs_final/deney1.log`) | 13812 | 13812 | 0 | 0 |
+| D3 normal (`logs_final/deney3_normal.log`) | 36344 | 36344 | 11 | 0 |
+| D5 (`logs_final/deney5.log`) | 5120 | 5120 | 10 | 0 |
+
+```text
+[0.318 ms] [KILIT_ALMA] [P1] [A] Mutex alindi
+[2.002 ms] [KILIT_BIRAKMA] [P1] [A] Mutex birakildi
+[3.472 ms] [URETIM] [P1] [A] Uretilen deger=1 eklendi
+[5.738 ms] [KILIT_ALMA] [C2] [A] Mutex alindi
+[7.066 ms] [KILIT_BIRAKMA] [C2] [A] Mutex birakildi
+[7.930 ms] [TUKETIM] [C2] [A] Nihai tuketim deger=1
+```
