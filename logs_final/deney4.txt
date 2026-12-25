@@ -1,0 +1,51 @@
+=== SISTEM YAPILANDIRMASI ===
+Calisma Suresi: 60 saniye
+Tamponlar (1):
+  - A[5]
+Is Parcaciklari (14):
+  - P1 (URETICI) | sure: 50 ms | girdi: - | cikti: A
+  - P2 (URETICI) | sure: 50 ms | girdi: - | cikti: A
+  - P3 (URETICI) | sure: 50 ms | girdi: - | cikti: A
+  - P4 (URETICI) | sure: 50 ms | girdi: - | cikti: A
+  - C1 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C2 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C3 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C4 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C5 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C6 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C7 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C8 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C9 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C10 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+=============================
+
+=== Performans raporu ===
+Deney süresi: 60.002 sn
+Ara tüketim: 0
+Nihai tüketim: 4515
+Throughput: 75.247 ürün/sn
+Ortalama bekleme süresi: 120.770 ms
+Tamamlanan bekleme sayısı: 4505
+Açık bekleme sayısı: 10
+Toplam bloke süresi: 544742.129 ms
+İş parçacığı başına bloke süresi:
+  P1: 0.000 ms
+  P2: 0.000 ms
+  P3: 0.000 ms
+  P4: 0.000 ms
+  C1: 54335.511 ms
+  C2: 54636.027 ms
+  C3: 54755.869 ms
+  C4: 54573.069 ms
+  C5: 54677.347 ms
+  C6: 53930.939 ms
+  C7: 54357.480 ms
+  C8: 54426.166 ms
+  C9: 54408.277 ms
+  C10: 54641.444 ms
+Toplam deadlock tespiti: 0
+Deadlock tespit sıklığı: 0.000000 tespit/sn
+Benzersiz deadlock sayısı: 0
+Deadlock olay sıklığı: 0.000000 olay/sn
+Kaynak çekişmeleri:
+  A: 0 çekişme

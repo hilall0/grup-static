@@ -1,0 +1,87 @@
+[0.315 ms] [KILIT_ALMA] [P1] [A] Mutex alindi
+[1.674 ms] [BEKLEME] [C5] [A] Tampon bos, veri bekleniyor
+[2.815 ms] [KILIT_ALMA] [P3] [B] Mutex alindi
+[4.210 ms] [KILIT_BIRAKMA] [P3] [B] Mutex birakildi
+[5.159 ms] [URETIM] [P3] [B] Uretilen deger=1 eklendi
+[5.778 ms] [BEKLEME] [C2] [B] Tampon bos, veri bekleniyor
+[6.607 ms] [BEKLEME] [C2] [B] Mutex bekleniyor
+[7.322 ms] [KILIT_ALMA] [C4] [B] Mutex alindi
+[8.295 ms] [KILIT_BIRAKMA] [P1] [A] Mutex birakildi
+[9.417 ms] [URETIM] [P1] [A] Uretilen deger=1 eklendi
+[10.717 ms] [KILIT_ALMA] [P4] [B] Mutex alindi
+[12.349 ms] [KILIT_BIRAKMA] [P4] [B] Mutex birakildi
+[13.593 ms] [URETIM] [P4] [B] Uretilen deger=1 eklendi
+[14.512 ms] [KILIT_ALMA] [P2] [A] Mutex alindi
+[15.906 ms] [KILIT_BIRAKMA] [P2] [A] Mutex birakildi
+[16.931 ms] [URETIM] [P2] [A] Uretilen deger=1 eklendi
+[18.409 ms] [KILIT_ALMA] [C3] [A] Mutex alindi
+[19.438 ms] [BEKLEME] [C3] [B] Mutex bekleniyor
+[20.246 ms] [BEKLEME] [C5] [A] Mutex bekleniyor
+[21.046 ms] [BEKLEME] [C1] [A] Tampon bos, veri bekleniyor
+[21.981 ms] [BEKLEME] [C1] [A] Mutex bekleniyor
+[23.112 ms] [BEKLEME] [C4] [A] Mutex bekleniyor
+[24.593 ms] [BEKLEME] [P1] [A] Mutex bekleniyor
+[25.931 ms] [BEKLEME] [P3] [B] Mutex bekleniyor
+[27.167 ms] [BEKLEME] [P4] [B] Mutex bekleniyor
+[28.397 ms] [BEKLEME] [P2] [A] Mutex bekleniyor
+[1014.911 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[2008.439 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[3021.246 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[4012.367 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[5005.099 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[6017.566 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[7011.646 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[8004.369 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[9017.221 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[10010.414 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[11022.964 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[12025.850 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[13020.552 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[14015.463 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[15010.456 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[16023.391 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[17017.080 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[18012.642 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[19006.345 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[20021.190 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[21016.204 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[22006.114 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[23015.439 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[24005.316 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[25015.388 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[26004.819 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[27016.546 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[28006.359 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[29017.926 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[30008.687 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[31018.271 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[32009.581 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[33020.729 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[34012.098 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[35003.614 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[36015.561 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[37008.790 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[38019.414 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[39009.339 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[40019.191 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[41010.537 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[42022.617 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[43013.082 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[44003.224 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[45014.616 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[46003.733 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[47013.574 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[48004.650 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[49016.190 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[50006.666 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[51017.823 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[52006.599 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[53015.991 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[54005.924 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[55020.020 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[56016.163 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[57009.815 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[58003.251 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[59015.732 ms] [DEADLOCK] [MONITOR] [-] Dongusel bekleme tespit edildi
+[60008.527 ms] [KILIT_BIRAKMA] [C4] [B] Mutex birakildi
+[60010.248 ms] [KILIT_BIRAKMA] [C3] [A] Mutex birakildi

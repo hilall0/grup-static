@@ -1,0 +1,31 @@
+=== SISTEM YAPILANDIRMASI ===
+Calisma Suresi: 60 saniye
+Tamponlar (1):
+  - A[6]
+Is Parcaciklari (4):
+  - P1 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P2 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - C1 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C2 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+=============================
+
+=== Performans raporu ===
+Deney süresi: 60.001 sn
+Ara tüketim: 0
+Nihai tüketim: 6903
+Throughput: 115.049 ürün/sn
+Ortalama bekleme süresi: 9.252 ms
+Tamamlanan bekleme sayısı: 262
+Açık bekleme sayısı: 0
+Toplam bloke süresi: 2423.929 ms
+İş parçacığı başına bloke süresi:
+  P1: 724.982 ms
+  P2: 787.846 ms
+  C1: 456.451 ms
+  C2: 454.650 ms
+Toplam deadlock tespiti: 0
+Deadlock tespit sıklığı: 0.000000 tespit/sn
+Benzersiz deadlock sayısı: 0
+Deadlock olay sıklığı: 0.000000 olay/sn
+Kaynak çekişmeleri:
+  A: 0 çekişme

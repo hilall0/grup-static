@@ -1,0 +1,63 @@
+=== SISTEM YAPILANDIRMASI ===
+Calisma Suresi: 60 saniye
+Tamponlar (1):
+  - A[20]
+Is Parcaciklari (20):
+  - P1 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P2 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P3 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P4 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P5 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P6 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P7 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P8 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P9 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P10 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - C1 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C2 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C3 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C4 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C5 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C6 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C7 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C8 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C9 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C10 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+=============================
+
+=== Performans raporu ===
+Deney süresi: 60.007 sn
+Ara tüketim: 0
+Nihai tüketim: 6743
+Throughput: 112.370 ürün/sn
+Ortalama bekleme süresi: 73.389 ms
+Tamamlanan bekleme sayısı: 2333
+Açık bekleme sayısı: 3
+Toplam bloke süresi: 171467.285 ms
+İş parçacığı başına bloke süresi:
+  P1: 10088.275 ms
+  P2: 8657.221 ms
+  P3: 8156.025 ms
+  P4: 9462.624 ms
+  P5: 8950.022 ms
+  P6: 9350.783 ms
+  P7: 9144.245 ms
+  P8: 9494.744 ms
+  P9: 9720.021 ms
+  P10: 10979.990 ms
+  C1: 8622.625 ms
+  C2: 6954.773 ms
+  C3: 7352.175 ms
+  C4: 8750.406 ms
+  C5: 7542.551 ms
+  C6: 7539.616 ms
+  C7: 7945.062 ms
+  C8: 7168.562 ms
+  C9: 7582.556 ms
+  C10: 8005.008 ms
+Toplam deadlock tespiti: 0
+Deadlock tespit sıklığı: 0.000000 tespit/sn
+Benzersiz deadlock sayısı: 0
+Deadlock olay sıklığı: 0.000000 olay/sn
+Kaynak çekişmeleri:
+  A: 0 çekişme

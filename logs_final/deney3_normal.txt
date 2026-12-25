@@ -1,0 +1,43 @@
+=== SISTEM YAPILANDIRMASI ===
+Calisma Suresi: 60 saniye
+Tamponlar (2):
+  - A[5]
+  - B[5]
+Is Parcaciklari (9):
+  - P1 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P2 (URETICI) | sure: 10 ms | girdi: - | cikti: A
+  - P3 (URETICI) | sure: 10 ms | girdi: - | cikti: B
+  - P4 (URETICI) | sure: 10 ms | girdi: - | cikti: B
+  - C1 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+  - C2 (TUKETICI) | sure: 10 ms | girdi: B | cikti: -
+  - C3 (ZINCIR) | sure: 10 ms | girdi: A | cikti: B
+  - C4 (ZINCIR) | sure: 10 ms | girdi: B | cikti: A
+  - C5 (TUKETICI) | sure: 10 ms | girdi: A | cikti: -
+=============================
+
+=== Performans raporu ===
+Deney süresi: 60.002 sn
+Ara tüketim: 5633
+Nihai tüketim: 12534
+Throughput: 208.894 ürün/sn
+Ortalama bekleme süresi: 7.200 ms
+Tamamlanan bekleme sayısı: 13763
+Açık bekleme sayısı: 1
+Toplam bloke süresi: 99108.077 ms
+İş parçacığı başına bloke süresi:
+  P1: 11254.990 ms
+  P2: 11058.845 ms
+  P3: 26346.140 ms
+  P4: 26811.181 ms
+  C1: 31.749 ms
+  C2: 28.343 ms
+  C3: 18130.309 ms
+  C4: 5409.376 ms
+  C5: 37.144 ms
+Toplam deadlock tespiti: 0
+Deadlock tespit sıklığı: 0.000000 tespit/sn
+Benzersiz deadlock sayısı: 0
+Deadlock olay sıklığı: 0.000000 olay/sn
+Kaynak çekişmeleri:
+  A: 0 çekişme
+  B: 0 çekişme
