@@ -119,6 +119,10 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
             sem_post(&tampon->bos_slot);
             return -1;
         }
+        if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+            sem_post(&tampon->bos_slot);
+            return -1;
+        }
         if (baglam->metrik) {
             metrics_bekleme_baslat(baglam->metrik, thread_idx, BEKLEME_MUTEX);
         }
@@ -130,12 +134,15 @@ int tampon_ekle(SinirliTampon *tampon, int deger, int thread_idx,
                        "Mutex bekleniyor");
         }
         if (pthread_mutex_lock(&tampon->kilit) != 0) {
+            if (baglam->deadlock && t_idx_tampon >= 0) {
+                deadlock_bekleme_iptal(baglam->deadlock, thread_idx, t_idx_tampon);
+            }
             sem_post(&tampon->bos_slot);
             return -1;
         }
         if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
             if (baglam->deadlock && t_idx_tampon >= 0) {
-                deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
+                deadlock_bekleme_iptal(baglam->deadlock, thread_idx, t_idx_tampon);
             }
             pthread_mutex_unlock(&tampon->kilit);
             sem_post(&tampon->bos_slot);
@@ -242,6 +249,10 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
             sem_post(&tampon->dolu_slot);
             return -1;
         }
+        if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
+            sem_post(&tampon->dolu_slot);
+            return -1;
+        }
         if (baglam->metrik) {
             metrics_bekleme_baslat(baglam->metrik, thread_idx, BEKLEME_MUTEX);
         }
@@ -253,12 +264,15 @@ int tampon_al(SinirliTampon *tampon, int *deger, int thread_idx,
                        "Mutex bekleniyor");
         }
         if (pthread_mutex_lock(&tampon->kilit) != 0) {
+            if (baglam->deadlock && t_idx_tampon >= 0) {
+                deadlock_bekleme_iptal(baglam->deadlock, thread_idx, t_idx_tampon);
+            }
             sem_post(&tampon->dolu_slot);
             return -1;
         }
         if (atomic_load(&tampon->durdur) || !atomic_load(baglam->calisiyor)) {
             if (baglam->deadlock && t_idx_tampon >= 0) {
-                deadlock_kilit_birakildi(baglam->deadlock, thread_idx, t_idx_tampon);
+                deadlock_bekleme_iptal(baglam->deadlock, thread_idx, t_idx_tampon);
             }
             pthread_mutex_unlock(&tampon->kilit);
             sem_post(&tampon->dolu_slot);

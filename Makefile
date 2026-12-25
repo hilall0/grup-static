@@ -1,9 +1,9 @@
 CC := gcc
-CPPFLAGS := -Isrc -Isrc/common -Icommon
+CPPFLAGS := -Isrc -Isrc/common
 CFLAGS := -std=c11 -Wall -Wextra -Wpedantic -pthread
 
 # Yalnızca uygulama kaynaklarını al. Kökteki test_main.c ayrı kalır.
-KAYNAKLAR := $(wildcard src/*.c src/common/*.c common/*.c)
+KAYNAKLAR := $(wildcard src/*.c src/common/*.c)
 NESNELER := $(patsubst %.c,build/%.o,$(KAYNAKLAR))
 
 build/grup-static: $(NESNELER)

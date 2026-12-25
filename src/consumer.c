@@ -30,7 +30,7 @@ void *tuketici_calistir(void *arg) {
 
         if (baglam->metrik) {
             if (metrics_tuketim_kaydet(baglam->metrik, idx) != 0) {
-                /* Metrik kaydı başarısız olsa da akışı kesmeyelim */
+                break;
             }
         }
         if (baglam->logger) {
